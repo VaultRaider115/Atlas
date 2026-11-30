@@ -1,8 +1,13 @@
 mod common;
 mod config;
 mod health;
+mod membership;
 mod organization;
+mod permission;
+mod project;
+mod role;
 mod security;
+mod task;
 mod user;
 
 use axum::Router;
@@ -11,10 +16,18 @@ use std::sync::Arc;
 use tokio::{net::TcpListener, runtime};
 
 use crate::{
-    common::{Repo, Route, Service, UserState},
+    common::{
+        MembershipState, OrgState, PermissionState, ProjectState, Repo, RoleState, Route, Service,
+        TaskState, UserState,
+    },
     health::health_route,
-    organization::{OrgModel, OrgRepo},
+    membership::{MembershipRepo, MembershipRoutes, MembershipService},
+    organization::{OrgRepo, OrgRoutes, OrgService},
+    permission::{PermissionRepo, PermissionRoutes, PermissionService},
+    project::{ProjectRepo, ProjectRoutes, ProjectService},
+    role::{RoleRepo, RoleRoutes, RoleService},
     security::{aes::AES_KEY, hmac::HMAC_KEY},
+    task::{TaskRepo, TaskRoutes, TaskService},
     user::{UserRepo, UserRoutes, UserService},
 };
 
@@ -42,19 +55,49 @@ fn main() -> Result<(), AppErr> {
 
     let repo = Arc::new(Repo::new(runtime.block_on(create_pool(&conf))?));
 
-    let repo_user = UserRepo::new(repo.clone());
-    let org_repo = OrgRepo::new(repo.clone());
-    let service_user = UserService::new(Service::new(repo_user));
-    let user_state = UserState {
+    let service_user = UserService::new(Service::new(UserRepo::new(repo.clone())));
+    let service_org = OrgService::new(Service::new(OrgRepo::new(repo.clone())));
+    let service_membership =
+        MembershipService::new(Service::new(MembershipRepo::new(repo.clone())));
+    let service_role = RoleService::new(Service::new(RoleRepo::new(repo.clone())));
+    let service_permission =
+        PermissionService::new(Service::new(PermissionRepo::new(repo.clone())));
+    let service_project = ProjectService::new(Service::new(ProjectRepo::new(repo.clone())));
+    let service_task = TaskService::new(Service::new(TaskRepo::new(repo.clone())));
+
+    let user_router = UserRoutes::routes().with_state(UserState {
         service: Arc::new(service_user),
-    };
-    let user_router = UserRoutes::routes().with_state(user_state);
+    });
+    let org_router = OrgRoutes::routes().with_state(OrgState {
+        service: Arc::new(service_org),
+    });
+    let membership_router = MembershipRoutes::routes().with_state(MembershipState {
+        service: Arc::new(service_membership),
+    });
+    let role_router = RoleRoutes::routes().with_state(RoleState {
+        service: Arc::new(service_role),
+    });
+    let permission_router = PermissionRoutes::routes().with_state(PermissionState {
+        service: Arc::new(service_permission),
+    });
+    let project_router = ProjectRoutes::routes().with_state(ProjectState {
+        service: Arc::new(service_project),
+    });
+    let task_router = TaskRoutes::routes().with_state(TaskState {
+        service: Arc::new(service_task),
+    });
 
     runtime.block_on(async move {
         let listen = TcpListener::bind("0.0.0.0:8080").await?;
         let route = Router::new()
             .merge(health_route())
-            .nest("/api/user", user_router);
+            .nest("/api/user", user_router)
+            .nest("/api/organization", org_router)
+            .nest("/api/membership", membership_router)
+            .nest("/api/role", role_router)
+            .nest("/api/permission", permission_router)
+            .nest("/api/project", project_router)
+            .nest("/api/task", task_router);
 
         axum::serve(listen, route).await?;
         Ok::<(), std::io::Error>(())

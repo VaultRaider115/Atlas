@@ -1,17 +1,19 @@
 use crate::common::{Repo, Repository};
-use crate::model::OrgModel;
+use crate::organization::OrgModel;
 
-use sqlx::{Postgres, QueryBuilder, Row, query, query_as};
+use sqlx::{Postgres, QueryBuilder, query, query_as};
 use std::sync::Arc;
 use tracing::instrument;
+use uuid::Uuid;
 
+#[derive(Debug)]
 pub struct OrgRepo {
-    pool: Arc<Repo>,
+    repo: Arc<Repo>,
 }
 
 impl OrgRepo {
-    pub fn new(repo: Arc<Repo>) -> Self {
-        OrgRepo { pool: repo }
+    pub fn new(repository: Arc<Repo>) -> Self {
+        OrgRepo { repo: repository }
     }
 }
 
@@ -20,15 +22,116 @@ pub enum OrgRepoError {
     #[error("Error de base de datos: {0}")]
     Database(#[from] sqlx::Error),
 
+    #[error("Ya existe una organización con ese nombre")]
+    NameTaken,
+
     #[error("No hay campos para actualizar")]
     NoFieldsToUpdate,
 
-    #[error("Ningún usuario fue actualizado")]
-    NoRowAffected,
+    #[error("Organización no encontrada")]
+    OrgNotFound,
 }
 
-impl Repository<OrgRepo> for OrgRepo {
+fn map_db_error(error: sqlx::Error) -> OrgRepoError {
+    if error
+        .as_database_error()
+        .is_some_and(|db| db.is_unique_violation())
+    {
+        OrgRepoError::NameTaken
+    } else {
+        OrgRepoError::Database(error)
+    }
+}
+
+impl Repository<OrgModel> for OrgRepo {
     type Error = OrgRepoError;
 
-    async fn get_all(&self) -> impl Future<Output = Result<Vec<OrgRepo>, Self::Error>> {}
+    #[instrument(err)]
+    async fn get_all(&self) -> Result<Vec<OrgModel>, Self::Error> {
+        let consulta =
+            "SELECT id, name, status, created_at, updated_at FROM organization ORDER BY created_at";
+        query_as::<_, OrgModel>(consulta)
+            .fetch_all(self.repo.get_pool())
+            .await
+            .map_err(OrgRepoError::Database)
+    }
+
+    #[instrument(err)]
+    async fn get_by_id(&self, id: Uuid) -> Result<OrgModel, Self::Error> {
+        let consulta =
+            "SELECT id, name, status, created_at, updated_at FROM organization WHERE id = $1";
+        let result = query_as::<_, OrgModel>(consulta)
+            .bind(id)
+            .fetch_optional(self.repo.get_pool())
+            .await?;
+
+        result.ok_or(OrgRepoError::OrgNotFound)
+    }
+
+    #[instrument(err)]
+    async fn create(&self, data: OrgModel) -> Result<(), Self::Error> {
+        let command = "INSERT INTO organization (name, status) VALUES ($1, $2)";
+        query(command)
+            .bind(data.get_name())
+            .bind(data.get_status().unwrap_or(true))
+            .execute(self.repo.get_pool())
+            .await
+            .map(|_| ())
+            .map_err(map_db_error)
+    }
+
+    #[instrument(err)]
+    async fn update(&self, id: Uuid, data: OrgModel) -> Result<(), Self::Error> {
+        let mut fields: u8 = 0;
+        let mut query = QueryBuilder::<Postgres>::new("UPDATE organization SET ");
+        {
+            let mut separated = query.separated(", ");
+
+            if !data.get_name().trim().is_empty() {
+                separated
+                    .push("name = ")
+                    .push_bind_unseparated(data.get_name());
+                fields += 1;
+            }
+
+            if let Some(status) = data.get_status() {
+                separated.push("status = ").push_bind_unseparated(status);
+                fields += 1;
+            }
+        }
+
+        if fields == 0 {
+            return Err(OrgRepoError::NoFieldsToUpdate);
+        }
+
+        query.push(" WHERE id = ").push_bind(id);
+
+        let result = query
+            .build()
+            .execute(self.repo.get_pool())
+            .await
+            .map_err(map_db_error)?;
+
+        if result.rows_affected() > 0 {
+            Ok(())
+        } else {
+            Err(OrgRepoError::OrgNotFound)
+        }
+    }
+
+    #[instrument(err)]
+    async fn delete(&self, id: Uuid) -> Result<(), Self::Error> {
+        let command = "UPDATE organization SET status = false WHERE id = $1";
+
+        let result = query(command)
+            .bind(id)
+            .execute(self.repo.get_pool())
+            .await?;
+
+        if result.rows_affected() > 0 {
+            Ok(())
+        } else {
+            Err(OrgRepoError::OrgNotFound)
+        }
+    }
 }

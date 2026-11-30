@@ -1,12 +1,12 @@
-use time::OffsetDateTime;
+use serde::{Deserialize, Serialize};
+use sqlx::prelude::FromRow;
 use uuid::Uuid;
 
+#[derive(FromRow, Debug)]
 pub struct OrgModel {
     id: Uuid,
     name: String,
-    status: bool,
-    created_at: OffsetDateTime,
-    update_at: OffsetDateTime,
+    status: Option<bool>,
 }
 
 impl OrgModel {
@@ -14,18 +14,12 @@ impl OrgModel {
         OrgModel {
             id: Uuid::new_v4(),
             name: String::new(),
-            status: false,
-            created_at: OffsetDateTime::now_utc(),
-            update_at: OffsetDateTime::now_utc(),
+            status: None,
         }
     }
 
     pub fn get_id(&self) -> &Uuid {
         &self.id
-    }
-
-    pub fn set_id(&mut self, value: &Uuid) {
-        self.id = *value;
     }
 
     pub fn get_name(&self) -> &str {
@@ -36,27 +30,57 @@ impl OrgModel {
         self.name = value.to_owned();
     }
 
-    pub fn get_status(&self) -> bool {
+    pub fn get_status(&self) -> Option<bool> {
         self.status
     }
 
     pub fn set_status(&mut self, value: bool) {
-        self.status = value;
+        self.status = Some(value);
     }
+}
 
-    pub fn get_created_at(&self) -> &OffsetDateTime {
-        &self.created_at
+#[derive(Debug, Serialize, Deserialize)]
+pub struct OrgDTO {
+    pub id: Uuid,
+    pub name: String,
+    pub status: bool,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct OrgDTOCreate {
+    pub name: String,
+    #[serde(default = "default_status")]
+    pub status: bool,
+}
+
+fn default_status() -> bool {
+    true
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct OrgDTOUpdate {
+    pub name: Option<String>,
+    pub status: Option<bool>,
+}
+
+impl From<OrgModel> for OrgDTO {
+    fn from(org: OrgModel) -> Self {
+        OrgDTO {
+            id: *org.get_id(),
+            name: org.get_name().to_owned(),
+            status: org.get_status().unwrap_or(false),
+        }
     }
+}
 
-    pub fn set_created_at(&mut self, value: &OffsetDateTime) {
-        self.created_at = *value;
-    }
+#[cfg(test)]
+mod tests {
+    use super::OrgDTOCreate;
 
-    pub fn get_update_at(&self) -> &OffsetDateTime {
-        &self.update_at
-    }
+    #[test]
+    fn create_defaults_to_active() {
+        let data: OrgDTOCreate = serde_json::from_str(r#"{"name":"Acme"}"#).unwrap();
 
-    pub fn set_update_at(&mut self, value: &OffsetDateTime) {
-        self.update_at = *value;
+        assert!(data.status);
     }
 }
