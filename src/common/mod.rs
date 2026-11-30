@@ -1,9 +1,11 @@
+pub mod error;
 pub mod repo;
-pub mod service;
 pub mod routes;
+pub mod service;
 pub mod state;
 
+pub use error::{RepoError, ServiceError};
 pub use repo::{Repo, Repository};
-pub use service::{Service, ServiceG};
-pub use state::{UserState};
 pub use routes::Route;
+pub use service::{Service, ServiceG};
+pub use state::{MembershipState, OrgState, PermissionState, ProjectState, RoleState, TaskState, UserState};

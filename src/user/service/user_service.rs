@@ -3,7 +3,7 @@ use crate::security::{
     Argon2IdError, EncryptionError, HMACError, decrypt_email, encrypt_email, hash_password,
     sign_email, verify_password,
 };
-use crate::user::{ErrorConvertir, UserDTO, UserDTOCreate, UserModel, UserRepo, UserRepoError};
+use crate::user::{UserDTO, UserDTOCreate, UserModel, UserRepo, UserRepoError};
 use uuid::Uuid;
 
 #[derive(Debug)]
@@ -43,9 +43,6 @@ pub enum UserServiceError {
 
     #[error(transparent)]
     EmailHMAC(#[from] HMACError),
-
-    #[error(transparent)]
-    UserParse(#[from] ErrorConvertir),
 }
 
 impl ServiceG for UserService {
@@ -59,6 +56,7 @@ impl ServiceG for UserService {
         let mut vector: Vec<UserDTO> = Vec::new();
         for user in result.iter() {
             let dto = UserDTO {
+                id: *user.get_id(),
                 email: decrypt_email(user.get_email_ciphertext())?,
                 first_name: user.get_first_name().to_string(),
                 last_name: user.get_last_name().to_string(),
@@ -71,6 +69,7 @@ impl ServiceG for UserService {
     async fn get_by_id(&self, id: Uuid) -> Result<Self::Entity, Self::Error> {
         let result = self.service.repo().get_by_id(id).await?;
         Ok(UserDTO {
+            id: *result.get_id(),
             email: decrypt_email(result.get_email_ciphertext())?,
             first_name: result.get_first_name().to_string(),
             last_name: result.get_last_name().to_string(),
@@ -84,6 +83,11 @@ impl ServiceG for UserService {
         user.set_password_hash(&hash_password(&data.password)?);
         user.set_first_name(&data.first_name);
         user.set_last_name(&data.last_name);
+        if data.status.trim().is_empty() {
+            user.set_status("Pending");
+        } else {
+            user.set_status(&data.status);
+        }
 
         self.service.repo().create(user).await?;
         Ok(())

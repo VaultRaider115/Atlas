@@ -85,7 +85,7 @@ impl Repository<UserModel> for UserRepo {
             .bind(data.get_email_ciphertext())
             .bind(data.get_email_hmac())
             .bind(data.get_password_hash())
-            .bind("Pending")
+            .bind(data.get_status())
             .execute(self.repo.get_pool())
             .await
             .map(|_| ())

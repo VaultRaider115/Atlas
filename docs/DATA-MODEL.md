@@ -6,7 +6,7 @@ Este documento define el modelo de datos de Atlas, incluyendo las entidades prin
 
 El modelo utiliza PostgreSQL como sistema de gestión de bases de datos, de acuerdo con la decisión registrada en [ADR-001](decisions/ADR-001-postgresql.md).
 
-Este documento describe la arquitectura de datos propuesta. No implica que todas las entidades, restricciones o políticas estén implementadas actualmente.
+Este documento describe el modelo de datos de Atlas. Las entidades y sus relaciones están implementadas en el código; las políticas RLS y el esquema de auditoría quedan pendientes.
 
 ## 2. Principios de diseño
 
@@ -149,9 +149,22 @@ La política de unicidad del nombre del rol debe definirse dentro del alcance de
 
 ### 3.5 Permission
 
-Representa una capacidad reconocida por Atlas, como consultar proyectos o modificar tareas.
+Representa una capacidad reconocida por Atlas, como consultar proyectos o modificar tareas. Cada permiso pertenece a una única organización.
 
-Ejemplos conceptuales:
+Responsabilidades:
+
+- Definir un permiso organizacional.
+- Asociarse con una única organización.
+
+Atributos conceptuales:
+
+- `id`: identificador único.
+- `organization_id`: organización propietaria del permiso.
+- `name`: nombre del permiso.
+- `created_at`: fecha de creación.
+- `updated_at`: fecha de última modificación.
+
+Ejemplos conceptuales de nombre:
 
 - `project.read`
 - `project.create`
@@ -160,9 +173,7 @@ Ejemplos conceptuales:
 - `task.create`
 - `task.update`
 
-La propuesta inicial es utilizar un catálogo de capacidades definido por Atlas. La autorización efectiva dependerá de los permisos asignados al rol de la membresía correspondiente.
-
-La posibilidad de que las organizaciones definan permisos completamente personalizados queda pendiente de decisión.
+La autorización efectiva dependerá de los permisos asignados al rol de la membresía correspondiente.
 
 ### 3.6 RolePermission
 
@@ -274,8 +285,8 @@ erDiagram
 
     PERMISSIONS {
         uuid id PK
-        string code UK
-        string description
+        uuid organization_id FK
+        string name
     }
 
     ROLE_PERMISSIONS {
@@ -310,6 +321,7 @@ erDiagram
 | Organization — Membership | 1:N | Una organización puede tener múltiples membresías. |
 | User — Membership | 1:0..1 | Un usuario puede tener como máximo una membresía. |
 | Organization — Role | 1:N | Cada rol pertenece a una organización. |
+| Organization — Permission | 1:N | Cada permiso pertenece a una organización. |
 | Role — Membership | 1:N | Un rol puede asignarse a múltiples membresías. |
 | Role — Permission | N:M | Se implementa mediante `role_permissions`. |
 | Organization — Project | 1:N | Cada proyecto pertenece a una organización. |
