@@ -21,15 +21,15 @@ La arquitectura inicial estará basada en una única aplicación desplegable, co
 
 | Componente | Tecnología |
 |---|---|
-| Lenguaje | Rust |
-| Framework HTTP | Axum (propuesto) |
-| Acceso a datos | SQLx (propuesto) |
+| Lenguaje | Rust (edition 2024) |
+| Framework HTTP | Axum 0.8 |
+| Acceso a datos | SQLx 0.9 |
 | Base de datos | PostgreSQL |
 | Aislamiento de filas | PostgreSQL Row-Level Security |
-| Comunicación | HTTP y API REST (propuesto) |
+| Comunicación | HTTP y API REST |
 | Pruebas de integración | PostgreSQL real y entorno de pruebas aislado |
 
-Las tecnologías marcadas como propuestas deberán confirmarse antes de establecerlas como dependencias definitivas.
+Axum, SQLx, PostgreSQL y Tokio ya figuran como dependencias del proyecto. RLS y las pruebas de integración siguen siendo parte del diseño previsto.
 
 ## 4. Organización por capas
 
@@ -92,6 +92,18 @@ Sus responsabilidades incluyen:
 - Gestión de migraciones.
 - Registro técnico de errores y eventos.
 - Integración con servicios externos cuando sean necesarios.
+
+### 4.5. Implementación actual
+
+El código sigue la separación anterior con un módulo por entidad:
+
+- `src/<entidad>/model`: modelo de persistencia y DTO.
+- `src/<entidad>/repo`: implementación de `Repository<T>` sobre SQLx.
+- `src/<entidad>/service`: casos de uso y validaciones; implementa `ServiceG`.
+- `src/<entidad>/handler`: extracción de la solicitud y respuesta HTTP.
+- `src/<entidad>/routes`: rutas de Axum.
+
+`src/common` define los traits y estados compartidos (`Repo`, `Repository`, `Service`, `ServiceG`, `Route`). `src/config` carga `DATABASE_URL`; `src/security` agrupa Argon2id, AES-256-GCM y HMAC-SHA256. `src/main.rs` construye el pool, los servicios y un único router en el puerto 8080.
 
 ## 5. Flujo de una solicitud protegida
 

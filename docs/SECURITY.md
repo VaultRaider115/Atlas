@@ -350,6 +350,20 @@ Las pruebas de aislamiento deben utilizar PostgreSQL real o un entorno equivalen
 
 Este documento define requisitos y controles previstos para Atlas. No representa una auditoría de seguridad ni confirma que la implementación cumpla actualmente todos los requisitos.
 
+### Estado de implementación actual
+
+Implementado:
+
+- Hash de contraseñas con Argon2id (`src/security/argon2id.rs`).
+- Cifrado de correos con AES-256-GCM e índice ciego HMAC-SHA256 para búsqueda (`src/security/aes.rs`, `src/security/hmac.rs`).
+
+Pendiente (no implementado):
+
+- Autenticación y emisión de tokens JWT.
+- Autorización basada en roles y permisos sobre endpoints.
+- Políticas RLS y privilegios reducidos en PostgreSQL.
+- Auditoría transaccional y límites de solicitudes.
+
 Antes de considerar la arquitectura lista para producción, se deberán validar, como mínimo:
 
 - La configuración definitiva de autenticación y JWT.
